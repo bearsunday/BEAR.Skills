@@ -4,7 +4,7 @@
 
 ## Default — user-zero-code leaf
 
-A read resource that does not aggregate other resources needs only `#[Cacheable]`. The framework writes the self URI tag and `RefreshSameCommand` purges it on `PUT` / `POST` / `PATCH` / `DELETE` to the same URI. **Do not** touch `Header::SURROGATE_KEY`, inject `UriTagInterface`, or call `DonutRepositoryInterface::invalidateTags()` on a leaf resource. Each duplicates framework behaviour a leaf resource does not need.
+A read resource that does not aggregate other resources needs only `#[Cacheable]`. The framework writes the self URI tag and `CommandInterceptor` purges it on `PUT` / `POST` / `PATCH` / `DELETE` to the same URI. **Do not** touch `Header::SURROGATE_KEY`, inject `UriTagInterface`, or call `DonutRepositoryInterface::invalidateTags()` on a leaf resource. Each duplicates framework behaviour a leaf resource does not need.
 
 ## Cross-resource — two shapes only
 
@@ -12,7 +12,7 @@ Pick by whether the dependency set is statically expressible at declaration time
 
 ### Shape A — `#[Embed]` alone (automatic)
 
-When the parent composes exactly the children it depends on via `#[Embed]`, no manual cache code is required. `QueryRepository::setCacheDependency` walks the body before HAL renders, materializes each `AbstractRequest`, and merges every Cacheable child's Surrogate-Key into the parent.
+When the parent composes exactly the children it depends on via `#[Embed]`, no manual cache code is required. `CacheDependencyCollector::collect` walks the body before HAL renders, materializes each `AbstractRequest`, and merges each embedded child's tags into the parent.
 
 ```php
 #[Cacheable]
@@ -56,7 +56,7 @@ Pick A whenever the dependency set is `#[Embed]`-expressible. Reach for B only w
 
 The scanner flags the first three; the fourth must be confirmed by reading the resource.
 
-- **Writing the self URI into `Header::SURROGATE_KEY`** — the framework's `SurrogateKeys::setSurrogateHeader` already does this.
-- **Calling `DonutRepositoryInterface::invalidateTags()` from `onPut` / `onDelete`** — `CommandInterceptor` + `RefreshSameCommand` already purge the self URI tag on writes to `#[Cacheable]` resources.
+- **Writing the self URI into `Header::SURROGATE_KEY`** — `CacheTags` / `ResourceStorage` already add the self URI tag automatically.
+- **Calling `DonutRepositoryInterface::invalidateTags()` from `onPut` / `onDelete`** — `CommandInterceptor` already purges the self URI tag on writes to `#[Cacheable]` resources.
 - **Mixing `#[Embed]` and `fromAssoc()` on the same response** — harmless as of the current `CacheDependency::depends()` (it merges into whatever `Header::SURROGATE_KEY` is already set; there is no early-return), but two sources of truth make the resource's actual dependency set unclear to read. Pick one shape per resource — A or B, never both.
 - **Reaching for `fromAssoc()` when there is no cross-resource dependency** — the default `#[Cacheable]`-only leaf is the correct shape.

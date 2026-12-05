@@ -574,7 +574,7 @@ def find_manual_surrogate_key(root: Path) -> list[Finding]:
             findings.append(Finding(
                 "P2", rel(root, path), line_no(text, m.start()),
                 "Resource calls DonutRepositoryInterface::invalidateTags() from a write handler.",
-                "RefreshSameCommand already purges the self URI tag on writes to #[Cacheable] resources.",
+                "CommandInterceptor already purges the self URI tag on writes to #[Cacheable] resources.",
             ))
     return findings
 
