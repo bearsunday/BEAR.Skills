@@ -146,6 +146,11 @@ The `cdn on write` line is the same `invalidate`'s three-valued `cdn`. `skipped`
 is bound (normal for a local verdict); `failed` is violation 29 — the local copy cleared but the
 edge stayed stale.
 
+The `refreshed` line means the write session stored the page (`save_value`, `save_view` or
+`save_donut_view`, not refused) after the last `invalidate` that reached its cold-read tags — a
+`#[Refresh]`, or a `#[CacheableResponse]` page's own write — so the hit after the write is the new
+entry and is not judged stale.
+
 **When the log can't answer**: the oracle binds and flushes its own logger, so it is unaffected
 by the retention policy. Trying the same judgment against a log written by the application's
 `ProdQueryRepositoryLogModule` finds the healthy read that saved the parent already dropped —
