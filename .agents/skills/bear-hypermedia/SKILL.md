@@ -70,11 +70,12 @@ project has `docs/tag.md`, read it first and follow that tag taxonomy.
   passed on the way to that goal, including where the attempt fails (a
   declined payment, an item out of stock). Success and failure of the same
   goal are one story with different outcomes, not two flows.
-- Do not add `flow-*` to a transition only because it changes state.
-  Deleting, changing a password or uninstalling usually serves no story's
-  goal; leave it out of every flow. If the project requires every
-  state-changing transition to be tagged, use an area tag such as
-  `feature-*` for that, not `flow-*`.
+- Do not add `flow-*` to a transition only because it changes state. Tag a
+  delete, a password change or an uninstall when the story's goal needs it
+  (a member withdrawing, an editor removing an article); otherwise leave it
+  out of every flow. If the project requires every state-changing
+  transition to be tagged, use an area tag such as `feature-*` for that,
+  not `flow-*`.
 
 If the tags are missing or unclear, update and validate the ALPS profile with
 the `bear-to-alps` skill before adding workflow tests.
