@@ -4,7 +4,7 @@ name: bear-hypermedia
 description: >-
   Add #[Link] attributes to resource classes. Use when user says "add links",
   "ハイパーメディア", "HATEOAS", "API transitions", "workflow test",
-  "ワークフローテスト", "hypermedia story", "flow tags", or asks to add
+  "ワークフローテスト", "hypermedia story", "story test", "flow tags", or asks to add
   hypermedia links or add state transitions to responses.
 ---
 
@@ -14,9 +14,9 @@ description: >-
 
 Add `#[Link]` to resource classes to declare navigable actions.
 
-Workflow tests are selected from ALPS tags and implemented as hypermedia
-stories. Smoke tests check endpoint liveness; hypermedia tests execute a user
-story across linked resources.
+User stories are selected from ALPS `flow-*` tags and written as story rows
+that follow links from one URI. Workflow tests follow the links of one feature
+area and read back what it changes. Smoke tests check endpoint liveness.
 
 ## Procedure
 
@@ -50,9 +50,9 @@ method on the resource's own URI — they are not advertised as `_links`
 rels at all, so no `do*` rel-naming decision applies to them (see
 `bear-clean-style/references/hypermedia.md` rule 8).
 
-## ALPS Tags Before Workflow Tests
+## ALPS Tags Before Stories
 
-Before designing hypermedia workflow tests, inspect the ALPS profile. If the
+Before writing stories or workflow tests, inspect the ALPS profile. If the
 project has `docs/tag.md`, read it first and follow that tag taxonomy.
 
 - Add or verify `tag` on State (Taxonomy) descriptors and Transition
@@ -78,32 +78,66 @@ project has `docs/tag.md`, read it first and follow that tag taxonomy.
   not `flow-*`.
 
 If the tags are missing or unclear, update and validate the ALPS profile with
-the `bear-to-alps` skill before adding workflow tests.
+the `bear-to-alps` skill before writing stories.
+
+## Write Stories
+
+Write each selected user story (one per `flow-*` tag) as rows in
+`tests/Story/Stories.php`, run by BEAR.DevTools `AbstractStoryTest` (see
+[Story Testing](https://bearsunday.github.io/BEAR.DevTools/story-testing)).
+A row is one URI whose `#link=` fragment lists the rels to follow, the status,
+path and body it must end at, and the `flow` it walks. The same rows can run
+in process, over HTTP, and over HTML by extending the test class and
+overriding `newResource()` (see `vendor/bear/devtools/template/tests/Story/`).
+
+```php
+'reader opens an article from the list' => [
+    'uri' => 'page://self/index#link=self:articles,self:item?id=1',
+    'code' => 200,
+    'path' => '/article',
+    'body' => ['id' => 1],
+    'description' => 'Reader opens an article from the list.',
+    'flow' => 'flow-browse',
+],
+```
+
+A user story can take several rows: one that walks it from its start to its
+goal, and one for each failure outcome, all with the same `flow`. A row that
+walks two user stories lists both tags. Leave `flow` out of a row whose
+transitions belong to no user story.
 
 ## Write Workflow Tests
 
-Implement each selected story (one per `flow-*` tag) as one test class in
-`tests/Hypermedia/`. Chain the steps with `#[Depends]`: each step fetches a
-resource, asserts the expected `_links` rel exists, and follows its `href` to
-the next step. Smoke tests (`bear-smoke-test`) remain the liveness layer;
-these tests verify the story, not each endpoint.
+Write one test class per feature area (`feature-*`) in `tests/Hypermedia/`.
+A workflow test does not stand for a user story; do not name it after a
+`flow-*` tag. Chain the steps with `#[Depends]`: each step follows a rel from
+the response the previous step returned. Follow safe rels with
+`$this->follow()`; for unsafe steps resolve the URI with
+`$this->linkHref($response, 'doCreateArticle')` and call
+`$this->resource->post()`, `put()` or `delete()`. Prove what the area changes by
+reading it back through a public resource (create, read back, update, read
+back, delete, read none), against a real database. Smoke tests
+(`bear-smoke-test`) remain the liveness layer.
 
 ```php
 namespace MyVendor\MyProject\Hypermedia;
 
+use BEAR\Dev\Http\AbstractWorkflowTest;
 use BEAR\Resource\ResourceInterface;
 use BEAR\Resource\ResourceObject;
 use MyVendor\MyProject\Injector;
 use PHPUnit\Framework\Attributes\Depends;
-use PHPUnit\Framework\TestCase;
 
-class BrowseWorkflowTest extends TestCase // one class per flow-* story
+use function assert;
+
+class ArticleWorkflowTest extends AbstractWorkflowTest // one class per feature-* area
 {
-    private ResourceInterface $resource;
-
-    protected function setUp(): void
+    protected function newResource(): ResourceInterface
     {
-        $this->resource = Injector::getInstance('app')->getInstance(ResourceInterface::class);
+        $resource = Injector::getInstance('app')->getInstance(ResourceInterface::class);
+        assert($resource instanceof ResourceInterface);
+
+        return $resource;
     }
 
     public function testIndex(): ResourceObject
@@ -117,20 +151,17 @@ class BrowseWorkflowTest extends TestCase // one class per flow-* story
     #[Depends('testIndex')]
     public function testFollowArticles(ResourceObject $response): ResourceObject
     {
-        $links = json_decode((string) $response)->_links;
-        $this->assertTrue(isset($links->articles));
-        $articles = $this->resource->get($links->articles->href);
-        $this->assertSame(200, $articles->code);
-
-        return $articles;
+        return $this->follow($response, 'articles');
     }
 }
 ```
 
-Test each failure outcome as its own test in the story's class. Assert what
-the failure must leave intact (the cart still holds its items) against data
-the failure could have changed; a fixed fixture shows the page, not that the
-state survived.
+To run the same workflow over HTTP, extend the class in `tests/Http/` and
+override only `newResource()` with `HttpResource::create()`.
+
+Assert what a failure outcome must leave intact (the cart still holds its
+items) in the workflow test, against data the failure could have changed; a
+fixed fixture shows the page, not that the state survived.
 
 ## Generate ALPS from Resource Classes
 
