@@ -269,12 +269,12 @@ class WorkflowTest extends TestCase
 
 Do not stop at status codes: capture the created id from the POST body and assert it appears in the subsequent GET list body.
 
-Layer 4 checks CRUD wiring only; story-style tests that follow `_links` across resources belong to the hypermedia workflow pattern (`bear-hypermedia`, `tests/Hypermedia/`).
+Layer 4 checks CRUD wiring only. Tests that follow links belong to `bear-hypermedia`: user stories (`flow-*`) as rows in `tests/Story/Stories.php`, and one workflow test per feature area in `tests/Hypermedia/` that reads back what the area changes.
 
-#### Generating Workflow Tests
+#### Generating the Workflow Smoke Test
 
 1. Find resources with `#[Link]` attributes
-2. For each linked resource chain, generate a workflow test
+2. For each linked resource chain, add a test method to `tests/Smoke/WorkflowTest.php`
 3. If no `#[Link]` attributes exist, generate basic CRUD cycle tests for resources that have both query and command methods (GET + POST/PUT/DELETE)
 4. Test navigation: Create -> Read -> (Update -> Read ->) Delete
 

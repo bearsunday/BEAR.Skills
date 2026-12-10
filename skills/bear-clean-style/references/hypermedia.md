@@ -44,25 +44,27 @@ Keep HAL rel layers separate:
 
 ## Hypermedia workflow tests
 
-A workflow test in `tests/Hypermedia/` is a user story told by linking small steps with `#[Depends]` — the `ResourceObject` returned by one step is the input the next step follows a rel from. **One file per story.** Class name is `<Actor><Verb>Test` (e.g. `ReaderBrowsesByTagTest`, `EditorManagesArticleTest`); method names are the steps in third-person narrative present, so PHPUnit's testdox output reads top-to-bottom as the story.
+A workflow test in `tests/Hypermedia/` covers one feature area (`feature-*`) by linking small steps with `#[Depends]` — the `ResourceObject` returned by one step is the input the next step follows a rel from. It extends BEAR.DevTools `AbstractWorkflowTest`. **One class per feature area.** Class name is `<Feature>WorkflowTest` (e.g. `ArticleWorkflowTest`, `AdminCategoryWorkflowTest`); method names are the steps in third-person narrative present, so PHPUnit's testdox output reads top-to-bottom.
 
 ```text
-Editor Manages Article (MyVendor\Cms\Hypermedia\EditorManagesArticle)
+Article Workflow (MyVendor\Cms\Hypermedia\ArticleWorkflow)
  ✔ Creates an article
  ✔ Reads back the new article
  ✔ Revises the article
  ✔ Retires the article
 ```
 
+A workflow test is not a user story. A user story (one `flow-*` tag) is written as rows in `tests/Story/Stories.php` (see `bear-hypermedia`, "Write Stories"); do not name a workflow test after a `flow-*` tag.
+
 ### Rules
 
-1. **One file per story.** Contract pins such as the HAL envelope shape live in their own `*ContractTest` class, not in stories.
-2. **Exactly one hard-coded URI per story — the entry point.** Every subsequent transition goes through `ResourceInterface::href($rel, $vars, $ro)`, which reads `#[Link]` off the source resource. Renaming an ALPS Choreography transition will break the chain and surface here.
+1. **One class per feature area.** Contract pins such as the HAL envelope shape live in their own `*ContractTest` class, not in workflow tests.
+2. **Exactly one hard-coded URI per class — the entry point.** Every later step takes its URI from the previous response: `$this->follow($response, $rel)` for a safe `#[Link]` (it calls `ResourceInterface::href()`, which reads `#[Link]` off the source resource), `$this->linkHref($response, $rel)` for a POST transition, and `$this->followLocation($response)` for a `Location` header. Renaming an ALPS Choreography transition will break the chain and surface here.
 3. **One step per `#[Depends]`-linked test method.** First test performs the entry GET/POST and returns the `ResourceObject`; each follow-up declares `#[Depends('previousStep')]` and receives that object as its first parameter.
-4. **Pass the specific id explicitly when crossing entities.** `Anchor::href()` merges the source body into the URI Template, so `follow($article, 'goAuthor')` looks correct but silently feeds the article's `id` into the author slot when every resource exposes `id` as its primary key. Always write `follow($article, 'goAuthor', ['id' => $article->body['authorId']])` so the cross-entity flow is visible at the call site.
+4. **Pass the specific id explicitly when crossing entities.** `Anchor::href()` merges the source body into the URI Template, so `$this->follow($article, 'goAuthor')` looks correct but silently feeds the article's `id` into the author slot when every resource exposes `id` as its primary key. Always write `$this->follow($article, 'goAuthor', ['id' => $article->body['authorId']])` so the cross-entity step is visible at the call site.
 5. **Per-step shape validation belongs to `#[JsonSchema]`, not workflow tests.** Workflow tests assert status codes, rel chains, and business invariants (an edit must be visible to the next read). Field-level shape checks belong in resource smoke tests or the schema attribute.
-6. **Canonical lifecycle for write-capable resources: create → read → edit → read → delete → 404.** This is the minimum coverage and is the spine of `EditorManagesArticleTest`.
-7. **`_embedded` vs `_links` is pinned in a contract test, not in stories.** Taxonomy nouns under `_embedded`, Choreography verbs under `_links`.
-8. **`Location` after `POST` is the navigation cue.** A hypermedia client cannot guess the URL of a just-created resource, so `onPost` returns `Location: /<noun>?id=<id>` and the workflow test follows it the same way a browser would. PUT and DELETE are unsafe transitions invoked directly by HTTP method — they are not advertised as `_links` rels by design.
+6. **Canonical lifecycle for write-capable resources: create → read → edit → read → delete → 404.** This is the minimum coverage and is the spine of `ArticleWorkflowTest`. Each read goes through a public resource, against a real database.
+7. **`_embedded` vs `_links` is pinned in a contract test, not in workflow tests.** Taxonomy nouns under `_embedded`, Choreography verbs under `_links`.
+8. **`Location` after `POST` is the navigation cue.** A hypermedia client cannot guess the URL of a just-created resource, so `onPost` returns `Location: /<noun>?id=<id>` and the workflow test follows it with `$this->followLocation()` the same way a browser would. PUT and DELETE are unsafe transitions invoked directly by HTTP method — they are not advertised as `_links` rels by design.
 
-A test that hard-codes `app://self/article` mid-chain, asserts JsonSchema-shaped fields, or compresses an entire story into one method body is a workflow test in name only.
+A test that hard-codes `app://self/article` mid-chain, asserts JsonSchema-shaped fields, or compresses a whole feature area into one method body is a workflow test in name only.

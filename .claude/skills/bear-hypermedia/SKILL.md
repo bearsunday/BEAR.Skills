@@ -110,14 +110,16 @@ transitions belong to no user story.
 
 Write one test class per feature area (`feature-*`) in `tests/Hypermedia/`.
 A workflow test does not stand for a user story; do not name it after a
-`flow-*` tag. Chain the steps with `#[Depends]`: each step follows a rel from
-the response the previous step returned. Follow safe rels with
-`$this->follow()`; for unsafe steps resolve the URI with
-`$this->linkHref($response, 'doCreateArticle')` and call
-`$this->resource->post()`, `put()` or `delete()`. Prove what the area changes by
-reading it back through a public resource (create, read back, update, read
-back, delete, read none), against a real database. Smoke tests
-(`bear-smoke-test`) remain the liveness layer.
+`flow-*` tag. Chain the steps with `#[Depends]`: each step takes its URI from
+the response the previous step returned. Follow a safe rel with
+`$this->follow()`. For a POST transition, resolve the URI with
+`$this->linkHref($response, 'doCreateArticle')`, call
+`$this->resource->post()`, and follow the `Location` it returns with
+`$this->followLocation()`. PUT and DELETE go to the resource's own URI; they
+have no rel. Prove what the area changes by reading it back through a public
+resource (create, read back, update, read back, delete, read back a 404),
+against a real database. Smoke tests (`bear-smoke-test`) remain the liveness
+layer.
 
 ```php
 namespace MyVendor\MyProject\Hypermedia;

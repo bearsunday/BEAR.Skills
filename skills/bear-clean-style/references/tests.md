@@ -3,7 +3,7 @@
 - Prefer hermetic fake tests for the default suite. The default `vendor/bin/phpunit` run must not require a database.
 - Add SQL smoke tests for placeholder/parameter coverage and basic prepare/execute validity.
 - Add MediaQuery / Resource smoke tests for broad wiring coverage.
-- Add hypermedia workflow tests for user-story rel chains (see [hypermedia.md](hypermedia.md)) and a separate `*ContractTest` for the HAL envelope shape.
+- Add a hypermedia workflow test for each feature area (see [hypermedia.md](hypermedia.md)), in its own test suite against a real database, and a separate `*ContractTest` for the HAL envelope shape. Write user stories (`flow-*`) as rows in `tests/Story/Stories.php` (see `bear-hypermedia`).
 - Use Koriym.SqlQuality for SQL plan/performance checks when available or requested.
 - Use PHPMD complexity reports to prioritize large semantic refactors, not to mandate a single style.
 - Avoid mocks for internal dependencies when fake contexts provide a better behavioural surface. External services use Docker; internal dependencies use Fake classes from `tests/Fake/`.
