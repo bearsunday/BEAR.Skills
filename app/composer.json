@@ -53,7 +53,7 @@
         "sa": [
             "./vendor/bin/psalm --show-info=true",
             "./vendor/bin/phpstan analyse -c phpstan.neon",
-            "./vendor/bin/phpmd src text ./phpmd.xml"
+            "./vendor/bin/phpmd analyze src --format text --ruleset ./phpmd.xml"
         ],
         "tests": [
             "@cs",
