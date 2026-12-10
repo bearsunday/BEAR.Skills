@@ -111,7 +111,7 @@ violation names the two tag sets it compared.
 | Parent's declaration | What it records about the child | How a broken link reads |
 |---|---|---|
 | `#[Cacheable]` — `save_value` / `save_view` | A `depends_on` edge, and the child's tags merged into the parent's save tags | `3: no depends_on edge`, then `3: the child tags [..] are absent from the parent save tags [..]` |
-| `#[CacheableResponse]` — `save_donut_view` | No edge. The child's URI tag is on the parent's `save_etag` / `save_donut_view` tags and on the response `Surrogate-Key` | `3: the child tags [..] are absent from the parent save tags [..]` — the same words, with no edge to precede them |
+| `#[CacheableResponse]` — `save_donut_view` | No edge. The child's URI tag is on the parent's `save_donut_view` tags and on the response `Surrogate-Key` | `3: the child tags [..] are absent from the parent save tags [..]` — the same words, with no edge to precede them |
 | `#[DonutCache]` — `save_donut` alone | Nothing. Only the template is stored, and the hole is refilled from the child on every read | Nothing to report — judge the child's entry instead |
 
 A `#[Cacheable]` parent with no edge at all is usually a missing `#[Embed]`, or a body that
