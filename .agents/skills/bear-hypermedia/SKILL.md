@@ -66,6 +66,15 @@ project has `docs/tag.md`, read it first and follow that tag taxonomy.
   `actor-editor`.
 - Treat `flow-browse actor-reader` as a reader story candidate and
   `flow-publish actor-editor` as an editor story candidate.
+- A `flow-*` tag is one actor reaching for one goal. Tag the transitions
+  passed on the way to that goal, including where the attempt fails (a
+  declined payment, an item out of stock). Success and failure of the same
+  goal are one story with different outcomes, not two flows.
+- Do not add `flow-*` to a transition only because it changes state.
+  Deleting, changing a password or uninstalling usually serves no story's
+  goal; leave it out of every flow. If the project requires every
+  state-changing transition to be tagged, use an area tag such as
+  `feature-*` for that, not `flow-*`.
 
 If the tags are missing or unclear, update and validate the ALPS profile with
 the `bear-to-alps` skill before adding workflow tests.
@@ -116,6 +125,11 @@ class BrowseWorkflowTest extends TestCase // one class per flow-* story
     }
 }
 ```
+
+Test each failure outcome as its own test in the story's class. Assert what
+the failure must leave intact (the cart still holds its items) against data
+the failure could have changed; a fixed fixture shows the page, not that the
+state survived.
 
 ## Generate ALPS from Resource Classes
 
