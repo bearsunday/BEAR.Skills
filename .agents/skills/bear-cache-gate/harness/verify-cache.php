@@ -19,7 +19,7 @@ declare(strict_types=1);
  *        - `#[Cacheable]` (`save_value`/`save_view`): a `depends_on` edge, and every child tag on
  *          the parent's save tags
  *        - `#[CacheableResponse]` (`save_donut_view`): no edge is emitted; the child's URI tag is
- *          on the parent's `save_etag`/`save_donut_view` tags
+ *          on the parent's `save_donut_view` tags
  *        - `#[DonutCache]` (`save_donut` only): nothing is recorded, by design - the page is
  *          recomposed on every read and the child's own entry decides its freshness
  *   4. the write announces the change - an `invalidate` that is not the writer's own marker-preceded
@@ -36,9 +36,9 @@ use BEAR\QueryRepository\Cdn\FastlyCacheControlHeaderSetter;
 use BEAR\QueryRepository\CdnCacheControlHeaderSetterInterface;
 use BEAR\QueryRepository\Exception\CacheStoreException;
 use BEAR\QueryRepository\PurgerInterface;
-use BEAR\QueryRepository\Log\SafeSemanticLogger;
+use BEAR\QueryRepository\Log\TopLevelLogger;
 use BEAR\QueryRepository\ProdQueryRepositoryModule;
-use BEAR\QueryRepository\StorageRedisDsnModule;
+use BEAR\QueryRepository\StorageRedisEnvModule;
 use BEAR\QueryRepository\QueryRepositoryModule;
 use BEAR\RepositoryModule\Annotation\CacheLog;
 use BEAR\RepositoryModule\Annotation\ResourceObjectPool;
@@ -206,8 +206,12 @@ $flow = FLOWS[$flowName];
 $context = getenv('APP_CONTEXT') ?: 'cli-fake-hal-app';
 $dsnForFlush = getenv('CACHE_DSN') ?: '';
 $dsn = $flow['dsn'] ?? $dsnForFlush;
-$override = new class ($dsn, ($flow['mode'] ?? '') === 'cdn') extends AbstractModule {
-    public function __construct(private string $dsn, private bool $cdn)
+if (isset($flow['dsn'])) {
+    putenv('CACHE_DSN=' . $flow['dsn']);
+}
+
+$override = new class ($dsn !== '', ($flow['mode'] ?? '') === 'cdn') extends AbstractModule {
+    public function __construct(private bool $useRedis, private bool $cdn)
     {
         parent::__construct();
     }
@@ -218,13 +222,13 @@ $override = new class ($dsn, ($flow['mode'] ?? '') === 'cdn') extends AbstractMo
         // it, and Ray.Aop accumulates pointcuts: the application already installed one through
         // PackageModule, so every cache interceptor would run twice - two lookups, two writes per
         // request, and a log that shows the same URI nested inside itself.
-        $this->install($this->dsn === ''
-            ? new ProdQueryRepositoryModule()
-            : new StorageRedisDsnModule($this->dsn));
+        $this->install($this->useRedis
+            ? new StorageRedisEnvModule('CACHE_DSN')
+            : new ProdQueryRepositoryModule());
         // Recording on, by replacing the one binding that decides it. No sink: this script
         // flushes every session itself, and a sink would drain them somewhere else.
         $this->bind(SemanticLoggerInterface::class)->annotatedWith(CacheLog::class)
-            ->toInstance(new SafeSemanticLogger());
+            ->toInstance(new TopLevelLogger());
 
         if ($this->cdn) {
             // The CDN flavour BeMart would deploy behind, with the purge recorded instead of sent.
@@ -522,9 +526,11 @@ $sessions = [];
 $trees = [];
 
 $codes = [];
-$read = static function (string $label) use ($resource, $logger, $flow, &$sessions, &$trees, &$codes): array {
+$responses = [];
+$read = static function (string $label) use ($resource, $logger, $flow, &$sessions, &$trees, &$codes, &$responses): array {
     $ro = $resource->get($flow['read']);
     $codes[$label] = $ro->code;
+    $responses[$label] = $ro;
     $log = $logger->flush();
     $entries = flatten($log);
     $sessions[$label] = $entries;
@@ -644,8 +650,12 @@ if ($mode === 'cdn') {
         record('17: the edge was given no lifetime directive - it decides for itself how long to keep the page', $violations, $known);
     }
 
-    // A write drops the edge's copy too. With a year-long Surrogate-Control the purge is the only
-    // way a change reaches the edge, so the write path issuing one is load-bearing, not noise.
+    // Replacing a stored entry drops the edge's copy too. A cold miss stores into an empty slot
+    // and issues no purge (since 1.20.2); putting over the stored entry triggers pre-write cleanup.
+    RecordingPurger::instance()->purged = [];
+    $repository = $injector->getInstance(QueryRepositoryInterface::class);
+    $repository->put($responses['cold read']);
+    $logger->flush();
     $sentOnWrite = RecordingPurger::instance()->purged;
     if (array_intersect($keptUnder, $sentOnWrite) === []) {
         record(sprintf(
@@ -658,7 +668,6 @@ if ($mode === 'cdn') {
 
     // What the edge is later told to drop.
     RecordingPurger::instance()->purged = [];
-    $repository = $injector->getInstance(QueryRepositoryInterface::class);
     $repository->purge(new Uri($flow['read']));
     $sessions['purge the page'] = flatten($logger->flush());
 
@@ -716,12 +725,9 @@ if ($mode === 'cdn') {
 
 if ($mode === 'revalidate') {
     // The client's copy of this page, and what the app says when it offers it back.
-    $etag = null;
-    foreach ($cold as $entry) {
-        if ($entry['type'] === 'save_etag' && ($entry['context']['uri'] ?? '') === $flow['read']) {
-            $etag = (string) $entry['context']['etag'];
-        }
-    }
+    $etag = isset($responses['cold read']->headers['ETag'])
+        ? (string) $responses['cold read']->headers['ETag']
+        : null;
 
     if ($etag === null) {
         printf("FAIL %s\n  - 10: the page stored no validator, so a client has nothing to revalidate with\n", $flowName);
@@ -892,10 +898,7 @@ if ($flow['embeds'] && $parentKind === 'cacheable') {
 if ($flow['embeds'] && $parentKind === 'cacheable-response') {
     // No depends_on here: the donut writer never calls CacheDependency. The child's URI tag
     // riding on the page's own save tags is the whole record of the dependency.
-    $viewTags = array_values(array_unique([
-        ...tagsOf($cold, 'save_etag', $flow['read']),
-        ...tagsOf($cold, 'save_donut_view', $flow['read']),
-    ]));
+    $viewTags = tagsOf($cold, 'save_donut_view', $flow['read']);
     // Direct children only: what a grandchild reaches is the child's own entry to answer for. A
     // child that is no cache target opens no scope, so an empty list is not a missing dependency.
     $childTags = array_map(static fn (string $uri): string => (new UriTag())(new Uri($uri)), childUrisOf($trees['cold read'], $flow['read']));

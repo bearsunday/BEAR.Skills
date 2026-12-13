@@ -93,6 +93,19 @@ grep -rl "function onGet" src/Resource | xargs grep -LE "Cacheable|CacheableResp
 
 To remediate missing cache attributes, delegate to the `bear-cacheable` skill.
 
+#### Cache Storage Configuration
+
+```bash
+# Detect deprecated storage modules that compile DSN/server strings into DI bindings
+grep -rnE "StorageRedisDsnModule|StorageMemcachedModule" src/Module/
+```
+
+| Storage Module | Check |
+|---|---|
+| `StorageRedisEnvModule` | Replaces deprecated `StorageRedisDsnModule`; verify Redis has `maxmemory` + `maxmemory-policy volatile-lru` or `allkeys-lru` |
+| `StorageMemcachedEnvModule` | Replaces deprecated `StorageMemcachedModule`; verify server/proxy supports Memcached binary protocol |
+| `StoragePdoModule` | Requires `symfony/cache >= 8.2`; verify periodic `prune()` is scheduled to reclaim orphaned `cache_tags` rows |
+
 #### SQL Performance
 
 ```bash
